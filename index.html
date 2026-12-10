@@ -1,0 +1,289 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ORANGEX RUN</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;background:#101010;color:white;
+  font-family:Tahoma,Arial;text-align:center;
+}
+header{padding:18px;color:#ff7900;font-size:28px;font-weight:bold}
+#info{
+  display:flex;justify-content:center;gap:25px;
+  margin:10px;font-size:15px;
+}
+#game{
+  position:relative;width:min(94vw,850px);height:330px;
+  margin:20px auto;background:#191919;
+  border:3px solid #ff7900;border-radius:14px;
+  overflow:hidden;touch-action:manipulation;
+}
+#ground{
+  position:absolute;bottom:35px;width:100%;height:4px;
+  background:#ff7900;
+}
+#player{
+  position:absolute;left:65px;bottom:39px;
+  width:42px;height:58px;z-index:3;
+}
+.head{
+  position:absolute;top:0;left:8px;width:27px;height:23px;
+  background:#ff7900;border:3px solid #fff;border-radius:4px;
+}
+.body{
+  position:absolute;top:23px;left:5px;width:33px;height:23px;
+  background:#ff7900;border:3px solid white;border-radius:3px;
+}
+.leg{
+  position:absolute;top:44px;width:12px;height:14px;
+  background:#ff7900;border:2px solid white;
+}
+.leg.one{left:7px}.leg.two{right:7px}
+.eye{
+  position:absolute;top:7px;left:8px;width:4px;height:5px;
+  background:#111;box-shadow:10px 0 #111;
+}
+.obstacle{
+  position:absolute;bottom:39px;width:22px;height:42px;
+  background:#ff7900;border-radius:6px 6px 2px 2px;
+  border:2px solid #ffd09c;z-index:2;
+}
+.obstacle:before,.obstacle:after{
+  content:"";position:absolute;background:#ff7900;
+  width:10px;height:17px;border:2px solid #ffd09c;
+}
+.obstacle:before{left:-8px;top:13px}
+.obstacle:after{right:-8px;top:22px}
+.bird{
+  position:absolute;width:43px;height:22px;
+  bottom:125px;z-index:2;
+}
+.bird:before{
+  content:"";position:absolute;left:8px;top:7px;
+  width:28px;height:12px;background:#ff7900;border-radius:50%;
+}
+.wing{
+  position:absolute;left:12px;top:0;width:17px;height:12px;
+  background:#ffb15e;transform:rotate(-25deg);
+  border-radius:50%;
+}
+#overlay{
+  position:absolute;inset:0;background:#000b;
+  display:flex;flex-direction:column;justify-content:center;
+  align-items:center;gap:15px;z-index:5;
+}
+#overlay h2{color:#ff7900;font-size:27px}
+button{
+  background:#ff7900;color:#111;border:0;border-radius:9px;
+  padding:13px 30px;font-weight:bold;font-size:17px;
+  cursor:pointer;
+}
+small{color:#bbb}
+</style>
+</head>
+<body>
+
+<header>🧡 ORANGEX RUN</header>
+
+<div id="info">
+  <span>امتیاز: <b id="score">0</b></span>
+  <span>رکورد: <b id="best">0</b></span>
+  <span>سرعت: <b id="speed">5</b></span>
+</div>
+
+<div id="game">
+  <div id="ground"></div>
+
+  <div id="player">
+    <div class="head"><div class="eye"></div></div>
+    <div class="body"></div>
+    <div class="leg one"></div>
+    <div class="leg two"></div>
+  </div>
+
+  <div id="overlay">
+    <h2>ORANGEX RUN</h2>
+    <div>برای پرش از Space یا لمس صفحه استفاده کن</div>
+    <button id="start">شروع بازی</button>
+  </div>
+</div>
+
+<small>ORANGEX GAME 🧡</small>
+
+<script>
+const game=document.getElementById("game");
+const player=document.getElementById("player");
+const overlay=document.getElementById("overlay");
+const startBtn=document.getElementById("start");
+const scoreText=document.getElementById("score");
+const bestText=document.getElementById("best");
+const speedText=document.getElementById("speed");
+
+let running=false;
+let jumping=false;
+let jumpPower=0;
+let playerY=0;
+let score=0;
+let speed=5;
+let obstacles=[];
+let lastTime=0;
+let spawnTimer=0;
+let animationId=0;
+
+let best=Number(localStorage.getItem("orangexRunBest")||0);
+bestText.textContent=best;
+
+function jump(){
+  if(!running || jumping)return;
+  jumping=true;
+  jumpPower=14;
+}
+
+function createCactus(x){
+  const el=document.createElement("div");
+  el.className="obstacle";
+  game.appendChild(el);
+  obstacles.push({el,x,type:"cactus"});
+}
+
+function createBird(x){
+  const el=document.createElement("div");
+  el.className="bird";
+  el.innerHTML='<div class="wing"></div>';
+  el.style.bottom=Math.random()<0.5?"115px":"165px";
+  game.appendChild(el);
+  obstacles.push({el,x,type:"bird"});
+}
+
+function spawnObstacle(){
+  const x=game.clientWidth+20;
+  const r=Math.random();
+
+  if(r<0.65){
+    const count=Math.random()<0.5?2:3;
+    for(let i=0;i<count;i++){
+      createCactus(x+i*39);
+    }
+  }else{
+    createBird(x);
+  }
+}
+
+function hit(a,b){
+  return a.left<b.right-7 &&
+         a.right>b.left+7 &&
+         a.top<b.bottom-5 &&
+         a.bottom>b.top+5;
+}
+
+function endGame(){
+  running=false;
+  cancelAnimationFrame(animationId);
+
+  if(Math.floor(score)>best){
+    best=Math.floor(score);
+    localStorage.setItem("orangexRunBest",best);
+    bestText.textContent=best;
+  }
+
+  overlay.style.display="flex";
+  overlay.innerHTML=`
+    <h2>بازی تمام شد!</h2>
+    <div>امتیاز تو: ${Math.floor(score)}</div>
+    <button id="restart">شروع دوباره</button>
+  `;
+  document.getElementById("restart").onclick=startGame;
+}
+
+function startGame(){
+  obstacles.forEach(o=>o.el.remove());
+  obstacles=[];
+  score=0;
+  speed=5;
+  playerY=0;
+  jumpPower=0;
+  jumping=false;
+  spawnTimer=0;
+  lastTime=0;
+
+  player.style.bottom="39px";
+  scoreText.textContent="0";
+  speedText.textContent="5";
+
+  overlay.style.display="none";
+  running=true;
+  animationId=requestAnimationFrame(loop);
+}
+
+function loop(time){
+  if(!running)return;
+
+  const delta=Math.min((time-lastTime)/16.67||1,2);
+  lastTime=time;
+
+  score+=delta*0.15;
+  speed=Math.min(5+Math.floor(score/100),30);
+
+  scoreText.textContent=Math.floor(score);
+  speedText.textContent=speed;
+
+  if(jumping){
+    playerY+=jumpPower*delta;
+    jumpPower-=0.65*delta;
+
+    if(playerY<=0){
+      playerY=0;
+      jumping=false;
+      jumpPower=0;
+    }
+    player.style.bottom=(39+playerY)+"px";
+  }
+
+  spawnTimer-=delta;
+  if(spawnTimer<=0){
+    spawnObstacle();
+    spawnTimer=Math.max(42,95-speed*1.6)+Math.random()*18;
+  }
+
+  const p=player.getBoundingClientRect();
+
+  for(let i=obstacles.length-1;i>=0;i--){
+    const o=obstacles[i];
+    o.x-=speed*delta;
+    o.el.style.left=o.x+"px";
+
+    if(o.x<-60){
+      o.el.remove();
+      obstacles.splice(i,1);
+      continue;
+    }
+
+    if(hit(p,o.el.getBoundingClientRect())){
+      endGame();
+      return;
+    }
+  }
+
+  animationId=requestAnimationFrame(loop);
+}
+
+startBtn.onclick=startGame;
+
+document.addEventListener("keydown",e=>{
+  if(e.code==="Space"||e.code==="ArrowUp"){
+    e.preventDefault();
+    jump();
+  }
+});
+
+game.addEventListener("pointerdown",e=>{
+  if(e.target.closest("button"))return;
+  jump();
+});
+</script>
+</body>
+</html>
